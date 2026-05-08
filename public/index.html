@@ -4,15 +4,23 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>Magic Mirror</title>
+		<link rel="stylesheet" href="style.css" />
 	</head>
 	<body>
 		<h1>Magic Mirror</h1>
 
 		<h2>Local View</h2>
-		<!-- Instantiate a device picker and <video> element to show a local webcam view -->
+		<div class="local-view">
+			<label for="camera-picker">Camera</label>
+			<select id="camera-picker"></select>
+			<video id="local-video" autoplay muted playsinline></video>
+		</div>
 
 		<h2>Remote View</h2>
-		<!-- Instantiate a video object placeholder; source will be populated by a function in main.js -->
+		<div class="remote-view">
+			<!-- Source will be populated by main.js once /api/start returns WHEP URL -->
+			<video id="remote-video" autoplay playsinline></video>
+		</div>
 
 		<script src="main.js"></script>
 	</body>
