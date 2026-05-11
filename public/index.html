@@ -14,20 +14,36 @@
 		></script>
 	</head>
 	<body>
-		<h1>Magic Mirror</h1>
+		<header>
+			<h1>Magic Mirror</h1>
+		</header>
 
-		<h2>Local View</h2>
-		<div class="local-view">
-			<label for="camera-picker">Camera</label>
-			<select id="camera-picker"></select>
-			<video id="local-video" autoplay muted playsinline></video>
-		</div>
+		<main>
+			<div class="local-view">
+				<h2>Local View</h2>
+				<form>
+					<label for="camera-picker">Camera</label>
+					<select id="camera-picker"></select>
+				</form>
+				<div class="mirror-wrapper">
+					<div class="mirror-frame local-frame"></div>
+					<video class="mirror-video" id="local-video" autoplay muted playsinline></video>
+				</div>
+			</div>
 
-		<h2>Remote View</h2>
-		<div class="remote-view">
-			<!-- Source will be populated by main.js once /api/start returns WHEP URL -->
-			<video id="remote-video" autoplay playsinline></video>
-		</div>
+			<div class="remote-view">
+				<h2>Remote View</h2>
+				<!-- Source will be populated by main.js once /api/start returns WHEP URL -->
+				<div class="mirror-wrapper">
+					<div class="mirror-frame remote-frame"></div>
+					<video class="mirror-video" id="remote-video" autoplay playsinline></video>
+				</div>
+			</div>
+		</main>
+
+		<footer>
+			Mirror, mirror on the wall, <a href="https://workers.cloudflare.com/product/stream">who</a> has the lowest latency of all?
+		</footer>
 
 		<script type="module" src="main.js"></script>
 	</body>
