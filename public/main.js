@@ -1,61 +1,119 @@
-(async function () {
-	const cameraPicker = document.getElementById('camera-picker');
-	const localVideo = document.getElementById('local-video');
+import negotiateConnectionWithClientOffer from './negotiateConnectionWithClientOffer.js';
+import WHEPClient from './WHEPClient.js';
 
-	let currentStream = null;
+// ─── Elements ─────────────────────────────────────────────────────────────────
 
-	// Start the camera stream for a given deviceId.
-	// Pass null/undefined to let the browser pick the default.
-	async function startCamera(deviceId) {
-		if (currentStream) {
-			currentStream.getTracks().forEach((track) => track.stop());
-		}
+const cameraPicker = document.getElementById('camera-picker');
+const localVideo = document.getElementById('local-video');
+const remoteVideo = document.getElementById('remote-video');
 
-		const constraints = {
-			video: deviceId ? { deviceId: { exact: deviceId } } : true,
-			audio: false,
-		};
+// ─── State ────────────────────────────────────────────────────────────────────
 
-		currentStream = await navigator.mediaDevices.getUserMedia(constraints);
-		localVideo.srcObject = currentStream;
-		return currentStream;
+let currentStream = null; // active local MediaStream
+let whipPc = null; // RTCPeerConnection used for broadcasting (needed for replaceTrack on camera switch)
+
+// ─── Camera helpers ───────────────────────────────────────────────────────────
+
+// Start the camera stream for the given deviceId (or the browser default if null).
+// Stops the previous stream, assigns srcObject on the local video element.
+async function startCamera(deviceId) {
+	if (currentStream) {
+		currentStream.getTracks().forEach((t) => t.stop());
 	}
+	const constraints = {
+		video: deviceId ? { deviceId: { exact: deviceId } } : true,
+		audio: false,
+	};
+	currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+	localVideo.srcObject = currentStream;
+	return currentStream;
+}
 
-	// Populate the camera picker with available video input devices.
-	// Device labels are only available after the user has granted camera permission.
-	async function populateCameras() {
-		const devices = await navigator.mediaDevices.enumerateDevices();
-		const videoDevices = devices.filter((d) => d.kind === 'videoinput');
+// Enumerate video input devices and populate the picker.
+// Must be called after camera permission has been granted so labels are available.
+async function populateCameras() {
+	const devices = await navigator.mediaDevices.enumerateDevices();
+	const videoDevices = devices.filter((d) => d.kind === 'videoinput');
 
-		cameraPicker.innerHTML = '';
-		videoDevices.forEach((device, index) => {
-			const option = document.createElement('option');
-			option.value = device.deviceId;
-			option.textContent = device.label || `Camera ${index + 1}`;
-			cameraPicker.appendChild(option);
-		});
-	}
+	cameraPicker.innerHTML = '';
+	videoDevices.forEach((device, i) => {
+		const option = document.createElement('option');
+		option.value = device.deviceId;
+		option.textContent = device.label || `Camera ${i + 1}`;
+		cameraPicker.appendChild(option);
+	});
+}
 
-	// 1. Request initial camera access — this triggers the permission prompt and,
-	//    once granted, makes device labels available for enumeration.
-	await startCamera(null);
-
-	// 2. Enumerate devices and populate the picker now that we have permission.
+// Request camera permission, enumerate devices, and pre-select the active device.
+// Returns the initial MediaStream.
+async function setupCamera() {
+	const stream = await startCamera(null);
 	await populateCameras();
 
-	// 3. Pre-select whichever device the browser chose as the default.
-	const activeDeviceId = currentStream.getVideoTracks()[0].getSettings().deviceId;
+	const activeDeviceId = stream.getVideoTracks()[0].getSettings().deviceId;
 	if (activeDeviceId) {
 		cameraPicker.value = activeDeviceId;
 	}
 
-	// 4. Switch camera when the user changes the picker.
-	cameraPicker.addEventListener('change', () => {
-		startCamera(cameraPicker.value);
+	return stream;
+}
+
+// ─── WebRTC helpers ───────────────────────────────────────────────────────────
+
+// Broadcast a local MediaStream to a WHIP endpoint.
+// Uses negotiateConnectionWithClientOffer directly (rather than WHIPClient) because
+// we already have a MediaStream from setupCamera() — WHIPClient manages its own
+// getUserMedia call internally, which would conflict.
+// Uses stun:stun.cloudflare.com:3478 and waits for full ICE gathering before
+// POSTing the offer, avoiding the Trickle ICE PATCH requests that CF Stream rejects.
+async function startWhip(stream, whipUrl) {
+	const pc = new RTCPeerConnection({
+		iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
+		bundlePolicy: 'max-bundle',
 	});
 
-	// TODO: On load, fire a POST request to /api/start and then:
-	// - Add the live input ID to the window.location hash
-	// - Start broadcasting the webcam view to the WHIP endpoint
-	// - Set up the remote view defined in index.html to play the WHEP endpoint
-})();
+	stream.getTracks().forEach((track) => {
+		pc.addTransceiver(track, { direction: 'sendonly' });
+	});
+
+	await negotiateConnectionWithClientOffer(pc, whipUrl);
+
+	return pc;
+}
+
+// Play back a remote stream from a WHEP endpoint into the remote video element.
+// WHEPClient handles RTCPeerConnection setup, recvonly transceivers, ontrack wiring,
+// and the same negotiateConnectionWithClientOffer signaling flow internally.
+function startWhep(whepUrl) {
+	return new WHEPClient(whepUrl, remoteVideo);
+}
+
+// ─── Main ─────────────────────────────────────────────────────────────────────
+
+// Camera setup (permission prompt + device enumeration) and live input creation
+// are independent — run them in parallel and wait for both to complete.
+const [stream, { whip: whipUrl, whep: whepUrl, liveInputId }] = await Promise.all([
+	setupCamera(),
+	fetch('/api/start', { method: 'POST' }).then((r) => {
+		if (!r.ok) throw new Error(`/api/start failed: ${r.status}`);
+		return r.json();
+	}),
+]);
+
+// Expose the live input ID in the URL hash for easy sharing / debugging.
+window.location.hash = liveInputId;
+
+// Start broadcasting the local camera and playing back the remote stream.
+whipPc = await startWhip(stream, whipUrl);
+startWhep(whepUrl);
+
+// ─── Camera switching ─────────────────────────────────────────────────────────
+
+// When the user picks a different camera, swap the device without tearing down
+// the WHIP connection — replaceTrack() handles this with no renegotiation.
+cameraPicker.addEventListener('change', async () => {
+	const newStream = await startCamera(cameraPicker.value);
+	const newTrack = newStream.getVideoTracks()[0];
+	const sender = whipPc?.getSenders().find((s) => s.track?.kind === 'video');
+	if (sender) await sender.replaceTrack(newTrack);
+});

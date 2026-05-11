@@ -5,6 +5,13 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>Magic Mirror</title>
 		<link rel="stylesheet" href="style.css" />
+		<!-- Normalizes cross-browser WebRTC API differences; required for Firefox support -->
+		<script
+			src="https://cdnjs.cloudflare.com/ajax/libs/webrtc-adapter/8.1.2/adapter.min.js"
+			integrity="sha512-l40eBFtXx+ve5RryIELC3y6/OM6Nu89mLGQd7fg1C93tN6XrkC3supb+/YiD/Y+B8P37kdJjtG1MT1kOO2VzxA=="
+			crossorigin="anonymous"
+			referrerpolicy="no-referrer"
+		></script>
 	</head>
 	<body>
 		<h1>Magic Mirror</h1>
@@ -22,6 +29,6 @@
 			<video id="remote-video" autoplay playsinline></video>
 		</div>
 
-		<script src="main.js"></script>
+		<script type="module" src="main.js"></script>
 	</body>
 </html>
