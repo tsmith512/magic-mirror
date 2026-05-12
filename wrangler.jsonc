@@ -14,6 +14,13 @@
 	"compatibility_flags": [
 		"nodejs_compat"
 	],
+	"workers_dev": true,
+	"routes": [
+		{
+			"pattern": "magic-mirror.tsmith.net",
+			"custom_domain": true
+		}
+	],
 	/**
 	 * Environment Variables
 	 * CLEANUP_DELAY_SECONDS controls how long the queue waits before delivering
