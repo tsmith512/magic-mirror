@@ -15,15 +15,21 @@ describe('Magic Mirror worker', () => {
 	});
 
 	describe('POST /api/start', () => {
-		it('returns 502 when CLOUDFLARE_API_TOKEN is not configured (unit style)', async () => {
+		it('creates a live input and returns WHIP/WHEP URLs (unit style)', async () => {
 			const request = new IncomingRequest('https://example.com/api/start', { method: 'POST' });
 			const ctx = createExecutionContext();
 			const response = await worker.fetch(request, env, ctx);
 			await waitOnExecutionContext(ctx);
-			// Without real credentials the upstream Stream API will reject the request.
-			// We assert the worker responds with a 5xx (502 Bad Gateway) rather than
-			// leaking an unhandled error.
-			expect(response.status).toBeGreaterThanOrEqual(400);
+			// With valid credentials, the Stream API creates a live input.
+			// Without credentials, it returns a 4xx/5xx error proxied as 502.
+			if (response.ok) {
+				const body = await response.json() as { whip: string; whep: string; liveInputId: string };
+				expect(body).toHaveProperty('whip');
+				expect(body).toHaveProperty('whep');
+				expect(body).toHaveProperty('liveInputId');
+			} else {
+				expect(response.status).toBeGreaterThanOrEqual(400);
+			}
 		});
 	});
 

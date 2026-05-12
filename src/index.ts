@@ -50,7 +50,7 @@ router.post('/api/start', async (_req, env) => {
 
 	if (!response.ok) {
 		const text = await response.text();
-		console.error('Stream API error:', response.status, text);
+		console.error({ event: 'stream_api_error', status: response.status, response: text });
 		return error(502, `Stream API error: ${response.status}`);
 	}
 
@@ -58,16 +58,21 @@ router.post('/api/start', async (_req, env) => {
 
 	if (!data.success) {
 		const msg = data.errors?.[0]?.message ?? 'Unknown Stream API error';
-		console.error('Stream API returned success=false:', data.errors);
+		console.error({ event: 'stream_api_error', errors: data.errors });
 		return error(502, msg);
 	}
 
 	const { uid, webRTC, webRTCPlayback } = data.result;
 
-	// Publish a delayed message to clean up the live input after 1 hour
+	// Publish a delayed message to clean up the live input.
+	// Delay is configurable via CLEANUP_DELAY_SECONDS (default 3600 / 1 hour).
+	// Override in .dev.vars for local dev (e.g. "5" for 5 seconds).
+	const delaySeconds = parseInt(env.CLEANUP_DELAY_SECONDS, 10) || 3600;
 	await env.CLEANUP_QUEUE.send({ liveInputId: uid } satisfies CleanupMessage, {
-		delaySeconds: 3600,
+		delaySeconds,
 	});
+
+	console.log({ event: 'live_input_created', liveInputId: uid });
 
 	return json({
 		whip: webRTC.url,
@@ -83,8 +88,23 @@ router.post('/api/start', async (_req, env) => {
  * corresponding Stream live input via the REST API.
  */
 async function handleCleanupQueue(batch: MessageBatch<CleanupMessage>, env: Env): Promise<void> {
+	console.log({
+		event: 'queue_batch_received',
+		queue: batch.queue,
+		batchSize: batch.messages.length,
+		messageIds: batch.messages.map((m) => m.id),
+	});
+
 	for (const message of batch.messages) {
 		const { liveInputId } = message.body;
+
+		console.log({
+			event: 'queue_message_processing',
+			queue: batch.queue,
+			messageId: message.id,
+			liveInputId,
+			attempt: message.attempts,
+		});
 
 		try {
 			const deleteUrl = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/stream/live_inputs/${liveInputId}`;
@@ -98,16 +118,35 @@ async function handleCleanupQueue(batch: MessageBatch<CleanupMessage>, env: Env)
 
 			if (!response.ok) {
 				const text = await response.text();
-				console.error(`Failed to delete live input ${liveInputId}:`, response.status, text);
-				// Retry the message — do not ack
+				console.error({
+					event: 'queue_delete_failed',
+					queue: batch.queue,
+					messageId: message.id,
+					liveInputId,
+					attempt: message.attempts,
+					status: response.status,
+					response: text,
+				});
 				message.retry();
 				continue;
 			}
 
-			console.log(`Deleted live input: ${liveInputId}`);
+			console.log({
+				event: 'queue_delete_success',
+				queue: batch.queue,
+				messageId: message.id,
+				liveInputId,
+			});
 			message.ack();
 		} catch (err) {
-			console.error(`Error deleting live input ${liveInputId}:`, err);
+			console.error({
+				event: 'queue_delete_error',
+				queue: batch.queue,
+				messageId: message.id,
+				liveInputId,
+				attempt: message.attempts,
+				error: err instanceof Error ? err.message : String(err),
+			});
 			message.retry();
 		}
 	}

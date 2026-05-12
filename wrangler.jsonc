@@ -15,6 +15,15 @@
 		"nodejs_compat"
 	],
 	/**
+	 * Environment Variables
+	 * CLEANUP_DELAY_SECONDS controls how long the queue waits before delivering
+	 * the cleanup message. Override in .dev.vars for local dev (e.g. "5").
+	 * https://developers.cloudflare.com/workers/wrangler/configuration/#environment-variables
+	 */
+	"vars": {
+		"CLEANUP_DELAY_SECONDS": "3600"
+	},
+	/**
 	 * Static Assets
 	 * Serves files from /public. API routes run the Worker first;
 	 * all other requests are served from the asset directory.
