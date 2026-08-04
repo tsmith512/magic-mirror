@@ -1,4 +1,4 @@
-import { AutoRouter, error, json } from 'itty-router';
+import { AutoRouter, error, json, type IRequest } from 'itty-router';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -20,7 +20,7 @@ interface CleanupMessage {
 
 // ─── Router ───────────────────────────────────────────────────────────────────
 
-const router = AutoRouter<Request, [Env]>();
+const router = AutoRouter<IRequest, [Env]>();
 
 /**
  * GET /
@@ -65,16 +65,54 @@ router.post('/api/start', async (_req, env) => {
 	}
 
 	const { uid, webRTC, webRTCPlayback } = data.result;
+	console.log({ event: 'live_input_created', liveInputId: uid });
 
 	// Publish a delayed message to clean up the live input.
 	// Delay is configurable via CLEANUP_DELAY_SECONDS (default 3600 / 1 hour).
 	// Override in .dev.vars for local dev (e.g. "5" for 5 seconds).
 	const delaySeconds = parseInt(env.CLEANUP_DELAY_SECONDS, 10) || 3600;
-	await env.CLEANUP_QUEUE.send({ liveInputId: uid } satisfies CleanupMessage, {
-		delaySeconds,
-	});
+	try {
+		await env.CLEANUP_QUEUE.send({ liveInputId: uid } satisfies CleanupMessage, {
+			delaySeconds,
+		});
+		console.log({ event: 'cleanup_message_enqueued', liveInputId: uid, delaySeconds });
+	} catch (err) {
+		console.error({
+			event: 'cleanup_message_enqueue_failed',
+			liveInputId: uid,
+			error: err instanceof Error ? err.message : String(err),
+		});
 
-	console.log({ event: 'live_input_created', liveInputId: uid });
+		try {
+			const deleteUrl = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/stream/live_inputs/${uid}`;
+			const deleteResponse = await fetch(deleteUrl, {
+				method: 'DELETE',
+				headers: {
+					Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`,
+				},
+			});
+
+			if (!deleteResponse.ok) {
+				const text = await deleteResponse.text();
+				console.error({
+					event: 'cleanup_enqueue_compensation_delete_failed',
+					liveInputId: uid,
+					status: deleteResponse.status,
+					response: text,
+				});
+			} else {
+				console.log({ event: 'cleanup_enqueue_compensation_delete_success', liveInputId: uid });
+			}
+		} catch (deleteErr) {
+			console.error({
+				event: 'cleanup_enqueue_compensation_delete_error',
+				liveInputId: uid,
+				error: deleteErr instanceof Error ? deleteErr.message : String(deleteErr),
+			});
+		}
+
+		return error(502, 'Failed to schedule live input cleanup');
+	}
 
 	return json({
 		whip: webRTC.url,
@@ -159,4 +197,4 @@ async function handleCleanupQueue(batch: MessageBatch<CleanupMessage>, env: Env)
 export default {
 	fetch: router.fetch,
 	queue: handleCleanupQueue,
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<Env, CleanupMessage>;

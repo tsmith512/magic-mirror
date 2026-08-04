@@ -88,16 +88,39 @@ function startWhep(whepUrl) {
 	return new WHEPClient(whepUrl, remoteVideo);
 }
 
+async function startSession() {
+	let lastError;
+
+	for (let attempt = 1; attempt <= 3; attempt += 1) {
+		try {
+			const response = await fetch('/api/start', { method: 'POST' });
+			if (!response.ok) {
+				const text = await response.text();
+				throw new Error(`/api/start failed: ${response.status}${text ? ` ${text}` : ''}`);
+			}
+
+			return response.json();
+		} catch (err) {
+			lastError = err;
+			console.error({
+				event: 'api_start_failed',
+				attempt,
+				retriesRemaining: 3 - attempt,
+				error: err instanceof Error ? err.message : String(err),
+			});
+		}
+	}
+
+	throw lastError;
+}
+
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 // Camera setup (permission prompt + device enumeration) and live input creation
 // are independent — run them in parallel and wait for both to complete.
 const [stream, { whip: whipUrl, whep: whepUrl, liveInputId }] = await Promise.all([
 	setupCamera(),
-	fetch('/api/start', { method: 'POST' }).then((r) => {
-		if (!r.ok) throw new Error(`/api/start failed: ${r.status}`);
-		return r.json();
-	}),
+	startSession(),
 ]);
 
 // Expose the live input ID in the URL hash for easy sharing / debugging.
