@@ -45,6 +45,8 @@ router.post('/api/start', async (_req, env) => {
 		},
 		body: JSON.stringify({
 			meta: { name: `magic-mirror-${Date.now()}` },
+			defaultCreator: 'stream',
+			recording: { mode: 'automatic' },
 		}),
 	});
 
