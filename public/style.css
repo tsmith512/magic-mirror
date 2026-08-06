@@ -110,7 +110,8 @@ h2 {
   background-image: url('gfx/remotemagic-mirror--2x.png')
 }
 
-.mirror-wrapper video {
+.mirror-wrapper video,
+.mirror-wrapper iframe {
   position: absolute;
   z-index: 5;
   aspect-ratio: calc(16/9);
