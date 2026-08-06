@@ -1,11 +1,10 @@
 import negotiateConnectionWithClientOffer from './negotiateConnectionWithClientOffer.js';
-import WHEPClient from './WHEPClient.js';
 
 // ─── Elements ─────────────────────────────────────────────────────────────────
 
 const cameraPicker = document.getElementById('camera-picker');
 const localVideo = document.getElementById('local-video');
-const remoteVideo = document.getElementById('remote-video');
+const remoteFrame = document.getElementById('remote-video');
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
@@ -81,11 +80,10 @@ async function startWhip(stream, whipUrl) {
 	return pc;
 }
 
-// Play back a remote stream from a WHEP endpoint into the remote video element.
-// WHEPClient handles RTCPeerConnection setup, recvonly transceivers, ontrack wiring,
-// and the same negotiateConnectionWithClientOffer signaling flow internally.
-function startWhep(whepUrl) {
-	return new WHEPClient(whepUrl, remoteVideo);
+// Play back the remote stream using the Cloudflare Stream player iframe.
+// The player handles WebRTC negotiation internally — no WHEP client needed.
+function startPlayer(playerUrl) {
+	remoteFrame.src = `${playerUrl}?autoplay=true&muted=true&controls=false`;
 }
 
 async function startSession() {
@@ -118,7 +116,7 @@ async function startSession() {
 
 // Camera setup (permission prompt + device enumeration) and live input creation
 // are independent — run them in parallel and wait for both to complete.
-const [stream, { whip: whipUrl, whep: whepUrl, liveInputId }] = await Promise.all([
+const [stream, { whip: whipUrl, playerUrl, liveInputId }] = await Promise.all([
 	setupCamera(),
 	startSession(),
 ]);
@@ -126,9 +124,9 @@ const [stream, { whip: whipUrl, whep: whepUrl, liveInputId }] = await Promise.al
 // Expose the live input ID in the URL hash for easy sharing / debugging.
 window.location.hash = liveInputId;
 
-// Start broadcasting the local camera and playing back the remote stream.
+// Start broadcasting the local camera and playing back via the Stream player.
 whipPc = await startWhip(stream, whipUrl);
-startWhep(whepUrl);
+startPlayer(playerUrl);
 
 // ─── Camera switching ─────────────────────────────────────────────────────────
 

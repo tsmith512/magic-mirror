@@ -8,11 +8,11 @@ A WebRTC magic mirror demo built on Cloudflare Workers. The page shows a split v
 Browser
 ├── Local view   — getUserMedia → <video#local-video>
 ├── WHIP publish — RTCPeerConnection (sendonly) → Cloudflare Stream live input
-└── WHEP playback — RTCPeerConnection (recvonly) ← Cloudflare Stream live input
+└── Playback     — Cloudflare Stream player <iframe> (handles WebRTC internally)
 
 Worker (src/index.ts)
 ├── GET  /          → static assets (public/)
-├── POST /api/start → create Stream live input, enqueue cleanup, return { whip, whep, liveInputId }
+├── POST /api/start → create Stream live input, enqueue cleanup, return { whip, playerUrl, liveInputId }
 └── queue handler   → delete live input after 1-hour delay
 
 Cloudflare Queues
@@ -51,9 +51,9 @@ CLOUDFLARE_ACCOUNT_ID=<your account id>
 
 Docs: https://developers.cloudflare.com/stream/webrtc-beta/
 
-- Live inputs are created per-session via `POST /api/start`, which calls the Stream REST API and returns `{ whip, whep, liveInputId }`.
+- Live inputs are created per-session via `POST /api/start`, which calls the Stream REST API and returns `{ whip, playerUrl, liveInputId }`.
 - **WHIP** (publish): `POST` the SDP offer to the `webRTC.url` from the live input. Responds 201 with an SDP answer.
-- **WHEP** (playback): same negotiation flow against `webRTCPlayback.url`.
+- **Playback**: uses the Cloudflare Stream player `<iframe>` which handles WebRTC negotiation internally. The `playerUrl` is derived from the WHEP endpoint origin + `/<UID>/iframe`.
 - Live inputs are automatically deleted after 1 hour via the cleanup queue.
 
 ### Trickle ICE incompatibility
@@ -83,7 +83,7 @@ Plain ES modules, no bundler. Served as static assets by the Worker's `ASSETS` b
 | `main.js` | Entry point: parallel camera setup + `/api/start`, then WHIP + WHEP |
 | `negotiateConnectionWithClientOffer.js` | Vendored: SDP offer/answer exchange with ICE-complete waiting |
 | `WHIPClient.js` | Vendored: available for direct use; not imported by main.js (see below) |
-| `WHEPClient.js` | Vendored: used by main.js for WHEP playback |
+| `WHEPClient.js` | Vendored: available for direct use; not imported by main.js (see below) |
 | `style.css` | Styles |
 
 `main.js` uses `negotiateConnectionWithClientOffer` directly for WHIP (rather than `WHIPClient`) because `WHIPClient` owns its own `getUserMedia` call internally, which conflicts with the camera picker flow that manages the `MediaStream` externally.

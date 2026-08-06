@@ -23,9 +23,11 @@ describe('Magic Mirror worker', () => {
 			// With valid credentials, the Stream API creates a live input.
 			// Without credentials, it returns a 4xx/5xx error proxied as 502.
 			if (response.ok) {
-				const body = await response.json() as { whip: string; whep: string; liveInputId: string };
+				const body = await response.json() as { whip: string; whep: string; playerUrl: string; liveInputId: string };
 				expect(body).toHaveProperty('whip');
 				expect(body).toHaveProperty('whep');
+				expect(body).toHaveProperty('playerUrl');
+				expect(body.playerUrl).toContain('/iframe');
 				expect(body).toHaveProperty('liveInputId');
 			} else {
 				expect(response.status).toBeGreaterThanOrEqual(400);

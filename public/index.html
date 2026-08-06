@@ -39,7 +39,12 @@
 				<!-- Source will be populated by main.js once /api/start returns WHEP URL -->
 				<div class="mirror-wrapper">
 					<div class="mirror-frame remote-frame"></div>
-					<video class="mirror-video" id="remote-video" autoplay playsinline></video>
+					<!-- Stream player iframe; src set by main.js after /api/start -->
+					<iframe class="mirror-video" id="remote-video"
+						style="border: none"
+						allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"
+						allowfullscreen="true"
+					></iframe>
 				</div>
 			</div>
 		</main>

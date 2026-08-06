@@ -115,9 +115,16 @@ router.post('/api/start', async (_req, env) => {
 		return error(502, 'Failed to schedule live input cleanup');
 	}
 
+	// Derive the Stream player iframe URL from the WHEP playback URL.
+	// WHEP: https://customer-<CODE>.cloudflarestream.com/<UID>/webRTC/play
+	// iframe: https://customer-<CODE>.cloudflarestream.com/<UID>/iframe
+	const whepOrigin = new URL(webRTCPlayback.url).origin;
+	const playerUrl = `${whepOrigin}/${uid}/iframe`;
+
 	return json({
 		whip: webRTC.url,
 		whep: webRTCPlayback.url,
+		playerUrl,
 		liveInputId: uid,
 	});
 });
