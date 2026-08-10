@@ -82,12 +82,8 @@ async function startWhip(stream, whipUrl) {
 
 // Play back the remote stream using the Cloudflare Stream player iframe.
 // The player handles WebRTC negotiation internally — no WHEP client needed.
-// Delays setting the iframe src to give the WHIP broadcast time to start;
-// the Stream player behaves poorly if it connects before any media is flowing.
 function startPlayer(playerUrl) {
-	setTimeout(() => {
-		remoteFrame.src = `${playerUrl}?autoplay=true&muted=true&controls=false`;
-	}, 10000);
+	remoteFrame.src = `${playerUrl}?autoplay=true&muted=true&controls=false`;
 }
 
 async function startSession() {
